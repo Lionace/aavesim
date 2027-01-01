@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aave BTC + ETH Simulator</title>
+<style>
+  :root{--bg:#f5f6fa;--card:#fff;--text:#1b1d2a;--muted:#6b7086;--line:#e2e4ee;--accent:#7c5cff;--good:#16a34a;--warn:#f59e0b;--bad:#dc2626;--input:#f0f1f7}
+  @media (prefers-color-scheme:dark){:root{--bg:#0e1017;--card:#171a24;--text:#e8eaf3;--muted:#8b90a7;--line:#262a38;--input:#0f1119}}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:24px}
+  .wrap{max-width:980px;margin:0 auto}
+  h1{font-size:22px;margin:0 0 4px}
+  .sub{color:var(--muted);margin:0 0 20px;font-size:14px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media(max-width:760px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+  .card h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 14px;font-weight:600}
+  label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
+  .row{display:flex;gap:8px;align-items:center}
+  input[type=text],input[type=number]{width:100%;background:var(--input);border:1px solid var(--line);color:var(--text);border-radius:9px;padding:9px 11px;font-size:15px}
+  input[type=number]:focus{outline:2px solid var(--accent);border-color:transparent}
+  input[type=range]{width:100%;accent-color:var(--accent)}
+  .unit{color:var(--muted);font-size:13px;min-width:44px}
+  button{background:var(--input);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:12px;cursor:pointer;white-space:nowrap}
+  button:hover{border-color:var(--accent)}
+  .stat{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px dashed var(--line);font-size:14px}
+  .stat:last-child{border:0}
+  .stat span:first-child{color:var(--muted)}
+  .hfbox{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px}
+  @media(max-width:760px){.hfbox{grid-template-columns:1fr}}
+  .hf{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+  .hf .t{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+  .hf .v{font-size:34px;font-weight:700;margin:4px 0 2px}
+  .hf .s{font-size:12px;color:var(--muted)}
+  .full{grid-column:1/-1}
+  canvas{width:100%;height:300px;display:block}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:8px}
+  .legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+  .alert{background:rgba(220,38,38,.12);color:var(--bad);border:1px solid var(--bad);border-radius:9px;padding:9px 12px;font-size:13px;margin-top:12px;display:none}
+  details{margin-top:14px;font-size:13px;color:var(--muted)}
+  summary{cursor:pointer}
+  select{width:100%;background:var(--input);border:1px solid var(--line);color:var(--text);border-radius:9px;padding:9px 11px;font-size:14px}
+  .note{font-size:12px;color:var(--muted);margin-top:8px}
+  .foot{color:var(--muted);font-size:12px;margin-top:18px}
+  [hidden]{display:none !important}
+  button.arrow{padding:4px 8px}
+  .grid>*{min-width:0}
+  .stat{gap:12px}
+  .stat span:last-child{text-align:right}
+  input[type=text]{min-width:0}
+  @media(max-width:760px){body{padding:12px}.grid{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Aave BTC + ETH Simulator</h1>
+  <p class="sub">Supply BTC and/or ETH, borrow a stablecoin, and compare health factor if you keep the cash vs. reinvest it as extra collateral.</p>
+
+  <div class="row" style="margin-bottom:16px;flex-wrap:wrap">
+    <button id="btnSave">💾 Save settings to file</button>
+    <button id="btnLoad">📂 Load settings from file</button>
+    <input type="file" id="fileIn" accept=".json,application/json" style="display:none">
+    <span class="note" id="fileMsg" style="margin:0"></span>
+  </div>
+
+  <div class="hfbox">
+    <div class="hf"><div class="t">Current position</div><div class="v" id="hf0">–</div><div class="s" id="hf0s"></div></div>
+    <div class="hf"><div class="t">After new borrow</div><div class="v" id="hf1">–</div><div class="s" id="hf1s"></div></div>
+    <div class="hf"><div class="t">After borrow + reinvest</div><div class="v" id="hf2">–</div><div class="s" id="hf2s"></div></div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <label>Wallet address</label>
+      <input type="text" id="wallet" placeholder="0x…" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <h2 style="margin-top:22px">Market</h2>
+      <details>
+        <summary>RPC endpoint</summary>
+        <label>Ethereum RPC endpoint</label>
+        <input type="text" id="rpc" value="https://ethereum-rpc.publicnode.com">
+      </details>
+      <div class="row" style="margin-top:8px"><button id="btnFetch">⟳ Scan markets and fetch</button></div>
+      <div class="note" id="fetchMsg"></div>
+      <label>BTC price (USD)</label>
+      <div class="row"><input type="number" id="price" min="1" step="100" value="100000"><span class="unit">USD</span><button type="button" class="arrow" data-toggle="btcBtns" aria-expanded="false" aria-label="Show percentage buttons">▸</button></div>
+      <input type="range" id="priceSlider" min="5000" max="500000" step="500" value="100000" style="margin-top:10px">
+      <div class="row" style="justify-content:space-between;color:var(--muted);font-size:12px"><span id="rMin">$5,000</span><span id="rMax">$500,000</span></div>
+      <div class="row" id="btcBtns" style="margin-top:8px" hidden>
+        <button data-mult="0.5" data-asset="price">−50%</button><button data-mult="0.75" data-asset="price">−25%</button><button data-mult="1.25" data-asset="price">+25%</button><button data-mult="2" data-asset="price">+100%</button>
+      </div>
+
+      <label>ETH price (USD)</label>
+      <div class="row"><input type="number" id="ethPrice" min="1" step="10" value="3000"><span class="unit">USD</span><button type="button" class="arrow" data-toggle="ethBtns" aria-expanded="false" aria-label="Show percentage buttons">▸</button></div>
+      <input type="range" id="ethSlider" min="100" max="20000" step="10" value="3000" style="margin-top:10px">
+      <div class="row" style="justify-content:space-between;color:var(--muted);font-size:12px"><span>$100</span><span id="eMax">$20,000</span></div>
+      <div class="row" id="ethBtns" style="margin-top:8px" hidden>
+        <button data-mult="0.5" data-asset="ethPrice">−50%</button><button data-mult="0.75" data-asset="ethPrice">−25%</button><button data-mult="1.25" data-asset="ethPrice">+25%</button><button data-mult="2" data-asset="ethPrice">+100%</button>
+      </div>
+      <label><input type="checkbox" id="linked" checked> ETH moves by the same % as BTC (slider, buttons, chart, liquidation)</label>
+
+      <details id="protocol" style="margin-top:22px">
+        <summary><h2 style="display:inline;margin:0">Protocol</h2></summary>
+      <div id="protoName" style="font-weight:600"></div>
+      <select id="preset" hidden>
+        <option value="v3">Aave V3 · Ethereum Core · WBTC + WETH</option>
+        <option value="v4" selected>Aave V4 · Main Spoke · WBTC + WETH</option>
+        <option value="v4b">Aave V4 · Bluechip Spoke · WBTC + WETH</option>
+        <option value="custom">Custom</option>
+      </select>
+      <div class="note" id="presetNote"></div>
+      <details>
+        <summary>Risk parameters (set by market, editable)</summary>
+        <label>BTC max LTV (%)</label>
+        <input type="number" id="ltv" min="1" max="99" step="0.5" value="73">
+        <label>BTC liquidation threshold / collateral factor (%)</label>
+        <input type="number" id="lt" min="1" max="99" step="0.5" value="78">
+        <label>ETH max LTV (%)</label>
+        <input type="number" id="ethLtv" min="1" max="99" step="0.5" value="84">
+        <label>ETH liquidation threshold / collateral factor (%)</label>
+        <input type="number" id="ethLt" min="1" max="99" step="0.5" value="84">
+      </details>
+      </details>
+
+      <h2 style="margin-top:22px">Position</h2>
+      <label>Aave V4 market (Ethereum)</label>
+      <select id="market"></select>
+      <input type="hidden" id="posUrl">
+      <label>Supplied (BTC)</label>
+      <div class="row"><input type="number" id="supply" min="0" step="0.01" value="1"><span class="unit">BTC</span></div>
+      <label>Supplied (ETH)</label>
+      <div class="row"><input type="number" id="ethSupply" min="0" step="0.1" value="0"><span class="unit">ETH</span></div>
+      <label>Already borrowed (USD)</label>
+      <div class="row"><input type="number" id="debt" min="0" step="100" value="0"><span class="unit">USD</span></div>
+
+      <h2 style="margin-top:22px">New borrow</h2>
+      <label>Reinvest into</label>
+      <select id="into"><option value="btc">BTC</option><option value="eth">ETH</option></select>
+      <label>Borrow amount (USD stablecoin = equivalent in the reinvest asset)</label>
+      <div class="row"><input type="number" id="borrow" min="0" step="100" value="30000"><span class="unit">USD</span></div>
+      <div class="row" style="margin-top:6px"><input type="number" id="borrowBtc" min="0" step="0.01" value="0"><span class="unit" id="intoUnit">BTC</span></div>
+      <input type="range" id="borrowSlider" min="0" max="100" step="0.5" value="30" style="margin-top:10px">
+      <div class="row" style="justify-content:space-between;color:var(--muted);font-size:12px"><span>0</span><span id="maxLbl">max</span></div>
+      <div class="row" style="margin-top:8px;flex-wrap:wrap"><button id="btnMax">Max borrow (LTV)</button><button id="btnSafe">Target HF 1.5</button><button id="btnSafe2">Target HF 2</button><button id="btnSafe3">Target HF 3</button></div>
+      <label>Swap cost when buying (%)</label>
+      <input type="number" id="fee" min="0" max="10" step="0.05" value="0.1">
+      <div class="alert" id="alert"></div>
+
+    </div>
+
+    <div class="card">
+      <h2>Results</h2>
+      <div id="results"></div>
+    </div>
+
+    <div class="hfbox" style="grid-column:1/-1;margin:0">
+    <div class="hf"><div class="t">Current position</div><div class="v" id="hf0b">–</div><div class="s" id="hf0bs"></div></div>
+    <div class="hf"><div class="t">After new borrow</div><div class="v" id="hf1b">–</div><div class="s" id="hf1bs"></div></div>
+    <div class="hf"><div class="t">After borrow + reinvest</div><div class="v" id="hf2b">–</div><div class="s" id="hf2bs"></div></div>
+  </div>
+
+    <div class="card full">
+      <h2>Health factor vs BTC price</h2>
+      <canvas id="chart"></canvas>
+      <div class="legend">
+        <span><i style="background:#94a3b8"></i>Current position</span>
+        <span><i style="background:#f59e0b"></i>After borrow</span>
+        <span><i style="background:#7c5cff"></i>After borrow + reinvest</span>
+        <span><i style="background:#dc2626"></i>Liquidation (HF = 1)</span>
+      </div>
+    </div>
+  </div>
+  <p class="foot">Simplified model: no interest accrual, no e-mode, BTC and ETH collateral, single debt asset (USD stablecoin). HF = sum of (collateral value × liquidation threshold) ÷ debt. Educational only, not financial advice.</p>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const fmt = (n, d=0) => isFinite(n) ? n.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}) : '∞';
+const usd = n => '$' + fmt(n);
+const hfFmt = h => isFinite(h) ? (h>99 ? '>99' : h.toFixed(2)) : '∞';
+const hfColor = h => h < 1.1 ? 'var(--bad)' : h < 1.5 ? 'var(--warn)' : 'var(--good)';
+
+function get(){
+  const n = id => Math.max(+$(id).value||0, 0);
+  return {
+    P: Math.max(n('price'), 0.01), E: Math.max(n('ethPrice'), 0.01),
+    S: n('supply'), Se: n('ethSupply'), D: n('debt'), B: n('borrow'),
+    ltv: n('ltv')/100, lt: n('lt')/100, ltvE: n('ethLtv')/100, ltE: n('ethLt')/100,
+    fee: n('fee')/100, into: $('into').value==='eth'?'eth':'btc', linked: $('linked').checked,
+  };
+}
+// k = BTC price move relative to now; ETH follows only if linked
+function weighted(v,s,k=1){ return s.S*v.P*k*v.lt + s.Se*v.E*(v.linked?k:1)*v.ltE; }
+function hf(v,s,k=1){ return s.D<=0 ? Infinity : weighted(v,s,k)/s.D; }
+// price factor at which HF = 1; null = cannot be reached
+function liqK(v,s){
+  if(s.D<=0) return null;
+  const btc = s.S*v.P*v.lt, eth = s.Se*v.E*v.ltE;
+  const moving = btc + (v.linked?eth:0), fixed = v.linked?0:eth;
+  if(moving<=0) return null;
+  const k = (s.D-fixed)/moving;
+  return k>0 ? k : null;
+}
+function scenarios(v){
+  const got = v.B/(v.into==='eth'?v.E:v.P)*(1-v.fee);
+  return [
+    {S:v.S, Se:v.Se, D:v.D},
+    {S:v.S, Se:v.Se, D:v.D+v.B},
+    {S:v.S+(v.into==='btc'?got:0), Se:v.Se+(v.into==='eth'?got:0), D:v.D+v.B},
+  ];
+}
+function maxBorrow(v){ return Math.max(v.S*v.P*v.ltv + v.Se*v.E*v.ltvE - v.D, 0); }
+// borrow amount so that reinvested HF hits target
+function borrowForHF(v, target){
+  const den = target - (1-v.fee)*(v.into==='eth'?v.ltE:v.lt);
+  const num = weighted(v,{S:v.S,Se:v.Se}) - target*v.D;
+  return den>0 ? Math.max(num/den,0) : Infinity;
+}
+
+function update(src){
+  if(document.activeElement!==$('ethSlider')) syncEth();
+  showProtocol();
+  const v = get();
+  const mb = maxBorrow(v);
+  $('maxLbl').textContent = 'max ' + usd(mb);
+  if(src==='borrowSlider'){ $('borrow').value = Math.round(mb*(+$('borrowSlider').value)/100); v.B = +$('borrow').value; }
+  else if(mb>0) $('borrowSlider').value = Math.min(v.B/mb*100,100);
+
+  const unit = v.into==='eth' ? 'ETH' : 'BTC', ip = v.into==='eth' ? v.E : v.P;
+  $('intoUnit').textContent = unit;
+  if(src!=='borrowBtc') $('borrowBtc').value = +(v.B/ip).toFixed(6);
+  const sc = scenarios(v), [s0,s1,s2] = sc;
+  const H = sc.map(s=>hf(v,s)), K = sc.map(s=>liqK(v,s));
+  const liqText = k => k===null ? 'none' : v.linked
+    ? 'BTC ' + usd(v.P*k) + (v.Se>0||s2.Se>0 ? ' / ETH ' + usd(v.E*k) : '') : 'BTC ' + usd(v.P*k);
+  [0,1,2].forEach(i=>{
+    $('hf'+i).textContent = hfFmt(H[i]);
+    $('hf'+i).style.color = isFinite(H[i]) ? hfColor(H[i]) : 'var(--good)';
+    $('hf'+i+'s').textContent = sc[i].D<=0 ? 'No debt' : K[i]===null ? 'BTC drop alone cannot liquidate'
+      : 'Liquidation: ' + liqText(K[i]) + ' (' + fmt((K[i]-1)*100,1) + '%)';
+  });
+
+  const value = s => s.S*v.P + s.Se*v.E;
+  const coll = s => fmt(s.S,4)+' BTC + '+fmt(s.Se,4)+' ETH · '+usd(value(s));
+  const ltvOf = s => value(s)>0 ? fmt(s.D/value(s)*100,1)+'%' : '–';
+  const rows = [
+    ['Collateral now', coll(s0)],
+    ['Debt now', usd(s0.D)],
+    ['LTV now', ltvOf(s0)],
+    ['Max additional borrow', usd(mb)],
+    ['—', ''],
+    ['Debt after borrow', usd(s1.D)],
+    ['LTV after borrow', ltvOf(s1)],
+    ['—', ''],
+    [unit+' bought with borrow', fmt(v.B/ip*(1-v.fee),4)+' '+unit],
+    ['Collateral after reinvest', coll(s2)],
+    ['LTV after reinvest', ltvOf(s2)],
+    ['Liq. price (borrow only)', liqText(K[1])],
+    ['Liq. price (reinvested)', liqText(K[2])],
+    ['Price drop to liquidation (reinvested)', K[2]===null ? '–' : fmt((1-K[2])*100,1)+'%'],
+  ];
+  $('results').innerHTML = rows.map(r => r[0]==='—' ? '<div style="height:8px"></div>' : `<div class="stat"><span>${r[0]}</span><span>${r[1]}</span></div>`).join('');
+
+  const a = $('alert');
+  if(v.B > mb + 0.5){
+    a.style.display='block';
+    a.textContent = 'This borrow exceeds your max LTV capacity (' + usd(mb) + '). Aave would reject it.';
+  } else if(H[1] < 1){
+    a.style.display='block'; a.textContent = 'Health factor below 1 — position would be liquidatable.';
+  } else a.style.display='none';
+
+  [0,1,2].forEach(i=>{
+    $('hf'+i+'b').textContent = $('hf'+i).textContent;
+    $('hf'+i+'b').style.color = $('hf'+i).style.color;
+    $('hf'+i+'bs').textContent = $('hf'+i+'s').textContent;
+  });
+  draw(v,sc);
+}
+
+function draw(v,sc){
+  const c = $('chart'), dpr = window.devicePixelRatio||1;
+  const w = c.clientWidth, h = c.clientHeight;
+  c.width = w*dpr; c.height = h*dpr;
+  const g = c.getContext('2d'); g.scale(dpr,dpr);
+  const css = getComputedStyle(document.documentElement);
+  const muted = css.getPropertyValue('--muted').trim(), line = css.getPropertyValue('--line').trim();
+  const m = {l:44,r:14,t:12,b:28};
+  const pw = w-m.l-m.r, ph = h-m.t-m.b;
+  const x0 = v.P*0.2, x1 = v.P*1.8, yMax = 3;
+  const X = p => m.l + (p-x0)/(x1-x0)*pw;
+  const Y = y => m.t + ph - Math.min(y,yMax)/yMax*ph;
+
+  g.font = '11px system-ui'; g.fillStyle = muted; g.strokeStyle = line; g.lineWidth = 1;
+  for(let y=0;y<=yMax;y+=0.5){
+    g.beginPath(); g.moveTo(m.l,Y(y)); g.lineTo(w-m.r,Y(y)); g.stroke();
+    g.textAlign='right'; g.fillText(y.toFixed(1), m.l-6, Y(y)+4);
+  }
+  g.textAlign='center';
+  for(let i=0;i<=4;i++){
+    const p = x0 + (x1-x0)*i/4;
+    g.fillText('$'+fmt(p/1000)+'k', X(p), h-8);
+  }
+  // HF=1
+  g.strokeStyle = '#dc2626'; g.setLineDash([6,4]); g.lineWidth = 1.5;
+  g.beginPath(); g.moveTo(m.l,Y(1)); g.lineTo(w-m.r,Y(1)); g.stroke(); g.setLineDash([]);
+  // current price
+  g.strokeStyle = muted; g.setLineDash([2,3]); g.lineWidth = 1;
+  g.beginPath(); g.moveTo(X(v.P),m.t); g.lineTo(X(v.P),m.t+ph); g.stroke(); g.setLineDash([]);
+
+  const cols = ['#94a3b8','#f59e0b','#7c5cff'];
+  sc.forEach((s,i)=>{
+    if(i===0 && s.D===v.D && v.B>0 && false) return;
+    g.strokeStyle = cols[i]; g.lineWidth = 2.2; g.beginPath();
+    let started=false;
+    for(let k=0;k<=120;k++){
+      const p = x0+(x1-x0)*k/120;
+      const val = hf(v,s,p/v.P);
+      if(!isFinite(val)) continue;
+      const px = X(p), py = Y(val);
+      if(!started){g.moveTo(px,py);started=true;} else g.lineTo(px,py);
+    }
+    g.stroke();
+  });
+}
+
+// wiring
+let lastP = +$('price').value;
+function moveEth(p){
+  if($('linked').checked && lastP>0) $('ethPrice').value = +(+$('ethPrice').value*p/lastP).toFixed(2);
+}
+function setPrice(val){
+  val = Math.max(1,val);
+  $('price').value = Math.round(val*100)/100;
+  const sl = $('priceSlider');
+  if(val>+sl.max){ sl.max = Math.ceil(val*1.5/1000)*1000; }
+  $('priceSlider').value = val;
+  $('rMax').textContent = usd(+sl.max);
+  lastP = val;
+  update();
+}
+$('price').addEventListener('input', ()=>setPrice(+$('price').value||1));
+$('priceSlider').addEventListener('input', ()=>{ const p=+$('priceSlider').value; moveEth(p); $('price').value=p; lastP=p; update(); });
+// the protocol line is derived from the selected market
+function showProtocol(){
+  let name = 'unknown market';
+  try{
+    const a = parsePosition($('posUrl').value).spoke.toLowerCase();
+    const s = SPOKES.find(x => x[1].toLowerCase()===a);
+    if(s) name = s[0];
+  }catch(e){}
+  $('protoName').textContent = 'Aave V4 · ' + name;
+}
+// keep the ETH slider in step with the ETH price field, widening its range if needed
+function syncEth(){
+  const v = +$('ethPrice').value||0, sl = $('ethSlider');
+  sl.max = Math.max(20000, Math.ceil(v*1.5/1000)*1000);
+  sl.value = v; $('eMax').textContent = usd(+sl.max);
+}
+$('ethSlider').addEventListener('input', ()=>{ $('ethPrice').value = $('ethSlider').value; update(); });
+document.querySelectorAll('[data-mult]').forEach(b=>b.onclick=()=>{
+  const f = +b.dataset.mult;
+  if(b.dataset.asset==='ethPrice'){ $('ethPrice').value = +(+$('ethPrice').value*f).toFixed(2); update(); }
+  else { const p=+$('price').value*f; moveEth(p); setPrice(p); }
+});
+document.querySelectorAll('[data-toggle]').forEach(b=>b.onclick=()=>{
+  const box = $(b.dataset.toggle); box.hidden = !box.hidden;
+  b.textContent = box.hidden ? '▸' : '▾'; b.setAttribute('aria-expanded', String(!box.hidden));
+});
+const PRESETS = {
+  v3: {ltv:81, lt:85, ethLtv:81, ethLt:84, note:'Checked 26 Dec 2026. WETH 81% / 84%. V3 Ethereum Core WBTC: max LTV 81%, liquidation threshold 85% (live since 28 Oct 2026). Liquidation bonus about 5%. Only a 4.7% price drop separates max borrow from liquidation.'},
+  v4: {ltv:85, lt:85, ethLtv:84, ethLt:84, note:'Checked 26 Dec 2026. WETH 84%. V4 Main Spoke WBTC: collateral factor 85% (live since 28 Oct 2026). Borrowing the maximum puts HF at about 1.0, with no cushion. Partial liquidation and variable bonus are not modelled. An existing position can carry its own config: use Fetch from Aave.'},
+  v4b: {ltv:84.5, lt:84.5, ethLtv:86, ethLt:86, note:'Checked 28 Dec 2026. V4 Bluechip Spoke: collateral factor WBTC 84.5%, WETH 86%. Max liquidation bonus 4.44%. Borrowing the maximum puts HF at about 1.0, with no cushion. An existing position can carry its own config: use Fetch from Aave.'},
+  custom:{note:'Edit values under Risk parameters.'}
+};
+function applyPreset(){
+  const p = PRESETS[$('preset').value];
+  if(p.ltv!==undefined){ $('ltv').value = p.ltv; $('lt').value = p.lt; $('ethLtv').value = p.ethLtv; $('ethLt').value = p.ethLt; }
+  $('presetNote').textContent = p.note;
+  update();
+}
+$('preset').addEventListener('change', applyPreset);
+// pick the preset that belongs to a Spoke; other Spokes have none and keep the current values
+const SPOKE_PRESET = {'0x973a023a77420ba610f06b3858ad991df6d85a08':'v4b', '0x94e7a5dcbe816e498b89ab752661904e2f56c485':'v4'};
+function presetForSpoke(spoke){
+  const k = SPOKE_PRESET[spoke.toLowerCase()];
+  $('preset').value = k || 'custom';
+  if(k) applyPreset(); else $('presetNote').textContent = 'No preset for this market.';
+}
+['ltv','lt','ethLtv','ethLt'].forEach(id=>$(id).addEventListener('input', ()=>{ $('presetNote').textContent = 'Risk parameters edited by hand. Fetch again, or switch market and back, to restore.'; }));
+['ltv','lt','ethLtv','ethLt'].forEach(id=>$(id).addEventListener('input',()=>{ $('preset').value='custom'; $('presetNote').textContent=PRESETS.custom.note; }));
+['supply','ethSupply','ethPrice','linked','into','debt','borrow','ltv','lt','ethLtv','ethLt','fee'].forEach(id=>$(id).addEventListener('input',()=>update()));
+$('borrowBtc').addEventListener('input',()=>{
+  const P = +$($('into').value==='eth'?'ethPrice':'price').value||1;
+  $('borrow').value = Math.round((+$('borrowBtc').value||0)*P*100)/100;
+  update('borrowBtc');
+});
+
+// save / load
+const FIELDS = ['ethPrice','ethSupply','ethLtv','ethLt','price','supply','debt','borrow','ltv','lt','fee'];
+async function saveState(){
+  const o = {app:'aave-btc-simulator', version:1, preset:$('preset').value, priceSliderMax:+$('priceSlider').max};
+  FIELDS.forEach(id=>o[id] = +$(id).value||0);
+  o.into = $('into').value; o.linked = $('linked').checked;
+  o.posUrl = $('posUrl').value; o.rpc = $('rpc').value;
+  const text = JSON.stringify(o,null,2);
+  const def = 'aave-sim-' + new Date().toISOString().slice(0,10) + '.json';
+  // Chrome/Edge: native "Save as" dialog where you name the file and pick the folder
+  if(window.showSaveFilePicker){
+    try{
+      const h = await window.showSaveFilePicker({suggestedName:def, types:[{description:'Simulator settings', accept:{'application/json':['.json']}}]});
+      const w = await h.createWritable(); await w.write(text); await w.close();
+      $('fileMsg').textContent = 'Saved ' + h.name;
+      return;
+    }catch(e){
+      if(e && e.name==='AbortError'){ $('fileMsg').textContent = 'Save cancelled.'; return; }
+      // any other error: fall through to the prompt method
+    }
+  }
+  // Other browsers: ask for a name, then download
+  let name = prompt('File name:', def);
+  if(name===null){ $('fileMsg').textContent = 'Save cancelled.'; return; }
+  name = name.trim().replace(/[\\/:*?"<>|]/g,'-') || def;
+  if(!/\.json$/i.test(name)) name += '.json';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text],{type:'application/json'}));
+  a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  $('fileMsg').textContent = 'Saved ' + name;
+}
+function loadState(text){
+  let o;
+  try{ o = JSON.parse(text); }catch(e){ $('fileMsg').textContent = 'Not a valid settings file.'; return; }
+  if(!o || o.app!=='aave-btc-simulator'){ $('fileMsg').textContent = 'Not a settings file from this simulator.'; return; }
+  $('ethSupply').value = 0;
+  $('into').value = o.into==='eth' ? 'eth' : 'btc';
+  $('linked').checked = o.linked!==false;
+  FIELDS.forEach(id=>{ if(typeof o[id]==='number' && isFinite(o[id])) $(id).value = o[id]; });
+  if(o.priceSliderMax>0) $('priceSlider').max = o.priceSliderMax;
+  if(o.posUrl){
+    try{
+      const {spoke,user} = parsePosition(o.posUrl);
+      const s = SPOKES.find(x => x[1].toLowerCase()===spoke.toLowerCase());
+      if(s){ $('wallet').value = user; setMarkets([{label:s[0], link:o.posUrl}], o.posUrl); }
+    }catch(e){}
+  }
+  if(typeof o.rpc==='string' && o.rpc) $('rpc').value = o.rpc;
+  // old files may carry outdated risk parameters: keep their values, but label them Custom
+  const cand = PRESETS[o.preset];
+  const pr = cand && cand.ltv===+$('ltv').value && cand.lt===+$('lt').value && cand.ethLtv===+$('ethLtv').value && cand.ethLt===+$('ethLt').value ? o.preset : 'custom';
+  $('preset').value = pr;
+  $('presetNote').textContent = PRESETS[pr].note;
+  setPrice(+$('price').value||1);
+  $('fileMsg').textContent = 'Settings loaded.';
+}
+$('btnSave').onclick = saveState;
+$('btnLoad').onclick = ()=>$('fileIn').click();
+$('fileIn').addEventListener('change',e=>{
+  const f = e.target.files[0]; if(!f) return;
+  const r = new FileReader();
+  r.onload = ()=>loadState(r.result);
+  r.readAsText(f);
+  e.target.value = '';
+});
+$('borrowSlider').addEventListener('input',()=>update('borrowSlider'));
+$('btnMax').onclick=()=>{ $('borrow').value = Math.floor(maxBorrow(get())); update(); };
+const target = t => ()=>{ const v=get(); const b=Math.min(borrowForHF(v,t), maxBorrow(v)); $('borrow').value = Math.floor(isFinite(b)?b:0); update(); };
+$('btnSafe').onclick = target(1.5);
+$('btnSafe2').onclick = target(2);
+$('btnSafe3').onclick = target(3);
+window.addEventListener('resize',()=>update());
+applyPreset();
+
+// ---- live V4 position, read on-chain (read-only eth_call, no wallet) ----
+function parsePosition(u){
+  const id = decodeURIComponent(u.trim().split(/[?#]/)[0].replace(/\/+$/,'').split('/').pop());
+  const parts = atob(id).split('::');
+  if(parts.length!==3 || parts[0]!=='1' || !parts.slice(1).every(a=>/^0x[0-9a-fA-F]{40}$/.test(a))) throw new Error('Not an Ethereum Aave Pro position link.');
+  return {spoke:parts[1], user:parts[2]};
+}
+const RPCS = ['https://ethereum-rpc.publicnode.com','https://eth.drpc.org','https://1rpc.io/eth','https://eth.llamarpc.com'];
+let goodRpc = '';
+const pad = a => (typeof a==='string' ? a.slice(2).toLowerCase() : a.toString(16)).padStart(64,'0');
+const encode = (sel, args) => sel + args.map(pad).join('');
+const cache = new Map();
+// Multicall3: many contract reads in one request. prefetch() fills the cache that call() reads from.
+async function prefetch(list){
+  const items = list.map(([to,sel,...args]) => ({to, data:encode(sel,args)}));
+  const tuples = items.map(({to,data})=>{
+    const b = data.slice(2);
+    return pad(to) + pad(1) + pad(96) + pad(b.length/2) + b.padEnd(Math.ceil(b.length/64)*64,'0');
+  });
+  let off = items.length*32;
+  const offsets = tuples.map(t=>{ const o = pad(off); off += t.length/2; return o; });
+  const out = await rpc('0xcA11bde05977b3631167028862bE2a173976CA11', '0x82ad56cb' + pad(32) + pad(items.length) + offsets.join('') + tuples.join(''));
+  const num = byte => Number(BigInt('0x'+out.slice(byte*2,byte*2+64)));
+  const start = num(0) + 32;
+  items.forEach((it,i)=>{
+    const t = start + num(start+i*32);
+    const d = t + num(t+32), len = num(d);
+    if(num(t)===1 && len>0) cache.set(it.to.toLowerCase()+it.data, out.slice((d+32)*2,(d+32+len)*2));
+  });
+}
+async function call(to, sel, ...args){
+  const data = encode(sel,args);
+  return cache.get(to.toLowerCase()+data) ?? rpc(to,data);
+}
+async function rpc(to, data){
+  const own = $('rpc').value.trim();
+  const list = [...new Set([goodRpc, own, ...RPCS].filter(Boolean))];
+  const errors = [];
+  for(const url of list){
+    try{
+      const r = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({jsonrpc:'2.0',id:1,method:'eth_call',params:[{to,data},'latest']}), signal:AbortSignal.timeout(8000)});
+      if(!r.ok) throw new Error('HTTP ' + r.status);
+      const j = await r.json();
+      if(j.error) throw new Error(j.error.message);
+      if(!j.result || j.result==='0x') throw new Error('empty reply');
+      goodRpc = url;
+      return j.result.slice(2);
+    }catch(e){ errors.push(new URL(url).host + ': ' + e.message); }
+  }
+  throw new Error('no RPC endpoint answered (' + errors.join('; ') + ')');
+}
+const word = (hex,i=0) => BigInt('0x'+hex.slice(i*64,(i+1)*64));
+const addr = (hex,i=0) => '0x'+hex.slice(i*64+24,(i+1)*64);
+const text = hex => { const n = Number(word(hex,1)); return (hex.slice(128,128+n*2).match(/../g)||[]).map(b=>String.fromCharCode(parseInt(b,16))).join(''); };
+
+async function fetchPosition(){
+  const msg = $('fetchMsg'), btn = $('btnFetch');
+  btn.disabled = $('market').disabled = true; msg.textContent = 'Reading from Ethereum…';
+  goodRpc = ''; cache.clear();
+  const t0 = performance.now();
+  try{
+    let {spoke,user} = parsePosition($('posUrl').value);
+    let count;
+    try{ count = Number(word(await call(spoke,'0x99806546'))); }
+    catch(e){ [spoke,user] = [user,spoke]; count = Number(word(await call(spoke,'0x99806546'))); }
+    const ids = [...Array(count).keys()];
+    await prefetch([[spoke,'0x38013f02'], [spoke,'0xbf92857c',user], ...ids.flatMap(id=>[
+      [spoke,'0x77778db3',id], [spoke,'0xf1568a89',id,user], [spoke,'0x9b7172a6',id,user],
+      [spoke,'0xa2a522f1',id,user], [spoke,'0x869da9db',id,user]])]);
+    const oracle = addr(await call(spoke,'0x38013f02'));
+    const second = [[oracle,'0x313ce567']];
+    for(const id of ids){
+      const token = addr(await call(spoke,'0x77778db3',id));
+      const key = word(await call(spoke,'0x869da9db',id,user),4);
+      second.push([token,'0x95d89b41'], [oracle,'0xd45c35ff',id], [spoke,'0xec17bb00',id,key]);
+    }
+    await prefetch(second);
+    const pDec = 10**Number(word(await call(oracle,'0x313ce567')));
+    const price = async id => Number(word(await call(oracle,'0xd45c35ff',id)))/pDec;
+    const acct = await call(spoke,'0xbf92857c',user);
+    const chainHF = Number(word(acct,2))/1e18;
+
+    const A = {btc:{n:0,usd:0,w:0,px:0}, eth:{n:0,usd:0,w:0,px:0}};
+    let debt=0; const debts=[], other=[];
+    for(let id=0; id<count; id++){
+      const res = await call(spoke,'0x77778db3',id);
+      const dec = 10**Number(word(res,3));
+      const sym = text(await call(addr(res,0),'0x95d89b41'));
+      const sup = Number(word(await call(spoke,'0xf1568a89',id,user)))/dec;
+      const owe = Number(word(await call(spoke,'0x9b7172a6',id,user)))/dec;
+      const kind = /BTC/i.test(sym) ? 'btc' : /ETH/i.test(sym) ? 'eth' : null;
+      const isColl = sup>0 && word(await call(spoke,'0xa2a522f1',id,user),0)===1n;
+      // reference price: WBTC / WETH; other variants are converted by value
+      if(kind){ const ref = sym==='WBTC'||sym==='WETH'; if(ref || !A[kind].px) A[kind].px = await price(id); }
+      if(isColl && kind){
+        const key = word(await call(spoke,'0x869da9db',id,user),4);
+        const cf = Number(word(await call(spoke,'0xec17bb00',id,key),0))/100; // percent
+        const val = sup*await price(id);
+        A[kind].usd += val; A[kind].w += val*cf;
+      }
+      else if(sup>0) other.push(sym + (isColl ? ' (collateral)' : ' (not collateral)'));
+      if(owe>0){ const v = owe*await price(id); debt += v; debts.push(fmt(owe,2)+' '+sym); }
+    }
+    for(const k in A) A[k].n = A[k].px>0 ? A[k].usd/A[k].px : 0;
+    if(A.btc.n===0 && A.eth.n===0 && debt===0) throw new Error('No BTC/ETH collateral or debt found for this position.');
+    $('supply').value = +A.btc.n.toFixed(8);
+    $('ethSupply').value = +A.eth.n.toFixed(8);
+    $('debt').value = +debt.toFixed(2);
+    // start from this market's preset, then apply the factors stored on the position
+    presetForSpoke(spoke);
+    let differs = !SPOKE_PRESET[spoke.toLowerCase()];
+    [['btc','ltv','lt'],['eth','ethLtv','ethLt']].forEach(([k,a,b])=>{
+      if(A[k].usd<=0) return;
+      const cf = +(A[k].w/A[k].usd).toFixed(2);
+      if(cf!==+$(a).value) differs = true;
+      $(a).value = $(b).value = cf;
+    });
+    if(differs){
+      $('preset').value = 'custom';
+      $('presetNote').textContent = 'Collateral factors for assets you hold are read from your position.';
+    }
+    if(A.eth.px>0) $('ethPrice').value = +A.eth.px.toFixed(2);
+    setPrice(A.btc.px || +$('price').value);
+    msg.textContent = 'Fetched in ' + ((performance.now()-t0)/1000).toFixed(1) + ' s at ' + new Date().toLocaleTimeString() + ': ' + fmt(A.btc.n,6) + ' BTC, ' + fmt(A.eth.n,6) + ' ETH, debt ' + (debts.join(' + ')||'none') +
+      ' (' + usd(debt) + '). On-chain HF: ' + (chainHF>1e6 ? '∞' : chainHF.toFixed(3)) + '.' +
+      (other.length ? ' Not included in this simulator: ' + other.join(', ') + '.' : '');
+  }catch(e){
+    msg.textContent = 'Fetch failed, inputs unchanged: ' + e.message;
+  }
+  btn.disabled = $('market').disabled = false;
+}
+const SPOKES = [
+  ['Bluechip Spoke','0x973a023A77420ba610f06b3858aD991Df6d85A08'],
+  ['Ethena Correlated Spoke','0x58131E79531caB1d52301228d1f7b842F26B9649'],
+  ['Ethena Ecosystem Spoke','0xba1B3D55D249692b669A164024A838309B7508AF'],
+  ['Forex Spoke','0xD8B93635b8C6d0fF98CbE90b5988E3F2d1Cd9da1'],
+  ['Gold Spoke','0x65407b940966954b23dfA3caA5C0702bB42984DC'],
+  ['Lombard BTC Spoke','0x7EC68b5695e803e98a21a9A05d744F28b0a7753D'],
+  ['Main Spoke','0x94e7A5dCbE816e498b89aB752661904E2F56c485'],
+  ['PAXG Gold Spoke','0xAD75cE6354f87F3135cE10621d385d8D1e2562C2'],
+  ['USDG Pendle Spoke','0x956d8e0A89cfa3744428C4641b5a53B56167a7f9'],
+  ['EtherFi Spoke','0xbF10BDfE177dE0336aFD7fcCF80A904E15386219'],
+  ['Kelp Spoke','0x3131FE68C4722e726fe6B2819ED68e514395B9a4'],
+  ['Lido Spoke','0xe1900480ac69f0B296841Cd01cC37546d92F35Cd'],
+  ['PAXG Paxos Spoke','0x115aF1C2db26cD8ECa3f29055E4E424AF4edF616'],
+  ['USDG Maple Spoke','0x774b9655413c34809c1f1b16b654465A89EBE989'],
+];
+const linkFor = (spoke,user) => 'https://pro.aave.com/position/' + btoa('1::' + spoke + '::' + user);
+function setMarkets(list, selected){
+  $('market').replaceChildren(...list.map(m => new Option(m.label, m.link)));
+  const pick = list.find(m => m.link===selected) || list[0];
+  $('market').value = $('posUrl').value = pick.link;
+}
+// check every V4 Spoke for this wallet, list the ones in use, then fetch the selected one
+async function scanAndFetch(){
+  const msg = $('fetchMsg'), btn = $('btnFetch');
+  const user = $('wallet').value.trim();
+  if(!/^0x[0-9a-fA-F]{40}$/.test(user)){ msg.textContent = 'Enter a valid wallet address (0x…).'; return; }
+  btn.disabled = $('market').disabled = true; msg.textContent = 'Scanning ' + SPOKES.length + ' markets…';
+  goodRpc = ''; cache.clear();
+  try{
+    await prefetch(SPOKES.map(([,a]) => [a,'0xbf92857c',user]));
+    const found = [], failed = [];
+    for(const [name,a] of SPOKES){
+      try{
+        const d = await call(a,'0xbf92857c',user);
+        if(word(d,5)===0n && word(d,6)===0n) continue;   // no active collateral and no borrow
+        const h = Number(word(d,2))/1e18;
+        const coll = Number(word(d,3))/1e26;   // 1e26 = 1 USD
+        const owed = Number(word(d,4) / 10n**27n)/1e26;   // debt value is scaled by 1e27 (RAY)
+        found.push({label: name + ' · coll ' + usd(coll) + ' · debt ' + usd(owed) + ' · net ' + usd(coll-owed) + (word(d,6)>0n ? ' · HF ' + h.toFixed(2) : ' · no debt'), link: linkFor(a,user)});
+      }catch(e){ failed.push(name); }
+    }
+    const warn = failed.length ? ' Could not check: ' + failed.join(', ') + '.' : '';
+    if(!found.length){ msg.textContent = 'No active V4 position found for this wallet.' + warn; }
+    else{
+      setMarkets(found, $('posUrl').value);
+      await fetchPosition();
+      msg.textContent += ' ' + found.length + ' market(s) in use.' + warn;
+    }
+  }catch(e){ msg.textContent = 'Scan failed, inputs unchanged: ' + e.message; }
+  btn.disabled = $('market').disabled = false;
+}
+$('btnFetch').onclick = scanAndFetch;
+// the wallet and RPC are remembered in this browser only; nothing personal is built into the file
+const ZERO = '0x' + '0'.repeat(40);
+const remember = (k,v) => { try{ v ? localStorage.setItem(k,v) : localStorage.removeItem(k); }catch(e){} };
+const recall = k => { try{ return localStorage.getItem(k) || ''; }catch(e){ return ''; } };
+const wallet = () => /^0x[0-9a-fA-F]{40}$/.test($('wallet').value.trim()) ? $('wallet').value.trim() : '';
+function defaultMarkets(){
+  const list = ['Bluechip Spoke','Main Spoke'].map(n => ({label:n, link:linkFor(SPOKES.find(s=>s[0]===n)[1], wallet()||ZERO)}));
+  setMarkets(list, list[0].link);
+  presetForSpoke(parsePosition($('posUrl').value).spoke);
+}
+$('wallet').value = recall('aaveSim.wallet');
+if(recall('aaveSim.rpc')) $('rpc').value = recall('aaveSim.rpc');
+$('wallet').addEventListener('change', ()=>{ remember('aaveSim.wallet', wallet()); $('fetchMsg').textContent = ''; defaultMarkets(); });
+$('rpc').addEventListener('change', ()=>remember('aaveSim.rpc', $('rpc').value.trim()));
+$('market').addEventListener('change', ()=>{
+  $('posUrl').value = $('market').value;
+  presetForSpoke(parsePosition($('posUrl').value).spoke);
+  if(wallet()) fetchPosition(); else update();
+});
+defaultMarkets();
+</script>
+</body>
+</html>
